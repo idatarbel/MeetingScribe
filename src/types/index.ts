@@ -26,6 +26,8 @@ export interface ConnectedAccount {
   scopes: string[];
   /** Unix ms when this account was first connected. */
   addedAt: number;
+  /** True when silent token refresh failed and user must re-connect manually. */
+  needsReAuth?: boolean;
 }
 
 /** Shape stored in chrome.storage.local under key "connectedAccounts". */

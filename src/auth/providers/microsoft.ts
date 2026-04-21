@@ -11,7 +11,7 @@
 
 import type { ConnectedAccount } from '@/types';
 import { generateCodeVerifier, generateCodeChallenge } from '../pkce';
-import { upsertAccount, updateTokens } from '../storage';
+import { upsertAccount, updateTokens, markNeedsReAuth } from '../storage';
 
 function getTenant(): string {
   return (import.meta.env.VITE_MICROSOFT_TENANT as string | undefined) ?? 'common';
@@ -191,8 +191,10 @@ export async function refreshMicrosoftToken(account: ConnectedAccount): Promise<
 
 /**
  * Re-authenticate a Microsoft account when the SPA refresh token expires.
- * Tries silent (non-interactive) auth first using `prompt=none` and `login_hint`.
- * Falls back to interactive auth if silent fails.
+ * Tries silent (non-interactive) auth using `prompt=none` and `login_hint`.
+ * If silent fails, marks the account as needing manual re-auth instead of
+ * launching an interactive prompt (which would interrupt the user every time
+ * the background calendar polling alarm fires).
  */
 async function silentReAuth(account: ConnectedAccount): Promise<void> {
   const verifier = (await import('../pkce')).generateCodeVerifier();
@@ -227,38 +229,32 @@ async function silentReAuth(account: ConnectedAccount): Promise<void> {
       }
     }
   } catch {
-    // Silent auth failed — expected if session expired
+    // Silent auth failed — expected if browser session expired
   }
 
-  // Fall back to interactive auth
-  console.log(`[MeetingScribe] Silent re-auth failed, launching interactive login for ${account.email}`);
-  const interactiveParams = new URLSearchParams({
-    client_id: getClientId(),
-    redirect_uri: redirectUrl,
-    response_type: 'code',
-    scope: getScopes(),
-    code_challenge: challenge,
-    code_challenge_method: 'S256',
-    response_mode: 'query',
-    prompt: 'select_account',
-  });
+  // Silent failed — mark the account so the UI can prompt the user to re-connect
+  // instead of popping an interactive login dialog from the background.
+  console.warn(
+    `[MeetingScribe] Silent re-auth failed for ${account.email}. ` +
+    'Marking account for manual re-connection.',
+  );
+  await markNeedsReAuth(account.id);
 
-  const responseUrl = await chrome.identity.launchWebAuthFlow({
-    url: `${AUTH_URL()}?${interactiveParams.toString()}`,
-    interactive: true,
-  });
-
-  if (!responseUrl) {
-    throw new Error('Microsoft re-authentication was cancelled.');
+  // Set a badge to alert the user
+  try {
+    await chrome.action.setBadgeText({ text: '!' });
+    await chrome.action.setBadgeBackgroundColor({ color: '#ef4444' });
+    await chrome.action.setTitle({
+      title: `MeetingScribe: ${account.email} needs to be re-connected`,
+    });
+  } catch {
+    // Badge API may not be available in all contexts
   }
 
-  const code = new URL(responseUrl).searchParams.get('code');
-  if (!code) {
-    throw new Error('Microsoft re-authentication failed: no code returned.');
-  }
-
-  await exchangeCodeAndUpdate(code, verifier, redirectUrl, account);
-  console.log(`[MeetingScribe] Interactive re-auth succeeded for ${account.email}`);
+  throw new Error(
+    `Microsoft account ${account.email} needs manual re-authentication. ` +
+    'Open MeetingScribe options to re-connect.',
+  );
 }
 
 /** Exchange an auth code for tokens and update the existing account. */

@@ -12,6 +12,7 @@ import {
   findAccount,
   removeAccount,
   isTokenExpired,
+  clearNeedsReAuth as clearNeedsReAuthStorage,
 } from './storage';
 import {
   connectGoogleAccount,
@@ -31,6 +32,7 @@ import {
 
 // Re-export storage utilities for convenience
 export { loadAccounts, loadProviderAccounts, findAccount, isTokenExpired };
+export { clearNeedsReAuth } from './storage';
 
 // ---------------------------------------------------------------------------
 // Connect
@@ -38,13 +40,39 @@ export { loadAccounts, loadProviderAccounts, findAccount, isTokenExpired };
 
 /** Launch the interactive sign-in flow for a provider. */
 export async function connectAccount(provider: OAuthProvider): Promise<ConnectedAccount> {
+  let account: ConnectedAccount;
   switch (provider) {
     case 'google':
-      return connectGoogleAccount();
+      account = await connectGoogleAccount();
+      break;
     case 'microsoft':
-      return connectMicrosoftAccount();
+      account = await connectMicrosoftAccount();
+      break;
     case 'dropbox':
-      return connectDropboxAccount();
+      account = await connectDropboxAccount();
+      break;
+  }
+
+  // Clear needsReAuth flag if this account was marked for re-auth
+  await clearNeedsReAuthStorage(account.id);
+
+  // Clear the badge if no accounts still need re-auth
+  await clearBadgeIfAllGood();
+
+  return account;
+}
+
+/** Clear the extension badge if no accounts need re-auth. */
+async function clearBadgeIfAllGood(): Promise<void> {
+  const store = await loadAccounts();
+  const anyNeedReAuth = Object.values(store).flat().some((a) => a.needsReAuth);
+  if (!anyNeedReAuth) {
+    try {
+      await chrome.action.setBadgeText({ text: '' });
+      await chrome.action.setTitle({ title: 'MeetingScribe' });
+    } catch {
+      // Badge API may not be available in all contexts
+    }
   }
 }
 
@@ -81,6 +109,14 @@ export async function ensureFreshToken(accountId: string): Promise<ConnectedAcco
   const account = await findAccount(accountId);
   if (!account) {
     throw new Error(`Account ${accountId} not found. Has it been disconnected?`);
+  }
+
+  // Skip refresh attempt if the account is already flagged for manual re-auth.
+  // This prevents repeated failed refresh attempts on every polling cycle.
+  if (account.needsReAuth) {
+    throw new Error(
+      `Account ${account.email} needs manual re-authentication. Open MeetingScribe options to re-connect.`,
+    );
   }
 
   if (!isTokenExpired(account)) {

@@ -84,6 +84,32 @@ export async function updateTokens(
   }
 }
 
+/** Mark an account as needing manual re-authentication. */
+export async function markNeedsReAuth(accountId: string): Promise<void> {
+  const store = await loadAccounts();
+  for (const provider of Object.keys(store) as OAuthProvider[]) {
+    const account = store[provider].find((a) => a.id === accountId);
+    if (account) {
+      account.needsReAuth = true;
+      await chrome.storage.local.set({ [STORAGE_KEYS.CONNECTED_ACCOUNTS]: store });
+      return;
+    }
+  }
+}
+
+/** Clear the needsReAuth flag after a successful manual re-connection. */
+export async function clearNeedsReAuth(accountId: string): Promise<void> {
+  const store = await loadAccounts();
+  for (const provider of Object.keys(store) as OAuthProvider[]) {
+    const account = store[provider].find((a) => a.id === accountId);
+    if (account && account.needsReAuth) {
+      delete account.needsReAuth;
+      await chrome.storage.local.set({ [STORAGE_KEYS.CONNECTED_ACCOUNTS]: store });
+      return;
+    }
+  }
+}
+
 /** Remove a connected account by id. */
 export async function removeAccount(accountId: string): Promise<void> {
   const store = await loadAccounts();
