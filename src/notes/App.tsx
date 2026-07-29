@@ -5,7 +5,7 @@
  * the Tiptap editor, and handles save + auto-save drafts.
  */
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { MeetingHeader } from './components/MeetingHeader';
 import { NoteEditor } from './components/NoteEditor';
 import { SaveButton } from './components/SaveButton';
@@ -36,13 +36,24 @@ export function App() {
   // const location = params.get('location') ?? undefined; // available for future use
   const meetingLink = params.get('meetingLink') ?? undefined;
   const attendeesRaw = params.get('attendees');
-  const attendees: Array<{ name?: string; email: string }> = attendeesRaw
-    ? (JSON.parse(attendeesRaw) as Array<{ name?: string; email: string }>)
-    : [];
   const attachmentsRaw = params.get('attachments');
-  const attachments = attachmentsRaw
-    ? (JSON.parse(attachmentsRaw) as Array<{ fileId: string; title: string; mimeType: string; fileUrl?: string }>)
-    : [];
+
+  // Parsed once per raw value. Without useMemo these arrays get a fresh identity
+  // on every render, which would defeat the memoization of every hook that
+  // depends on them.
+  const attendees = useMemo<Array<{ name?: string; email: string }>>(
+    () => (attendeesRaw ? (JSON.parse(attendeesRaw) as Array<{ name?: string; email: string }>) : []),
+    [attendeesRaw],
+  );
+  const attachments = useMemo<
+    Array<{ fileId: string; title: string; mimeType: string; fileUrl?: string }>
+  >(
+    () =>
+      attachmentsRaw
+        ? (JSON.parse(attachmentsRaw) as Array<{ fileId: string; title: string; mimeType: string; fileUrl?: string }>)
+        : [],
+    [attachmentsRaw],
+  );
 
   // Log attachment status on load
   if (attachments.length > 0) {
@@ -61,16 +72,21 @@ export function App() {
   // Draft key: use eventId (stable per event instance from Google Calendar's data-eventid)
   // combined with date for recurring meetings. This prevents draft contamination
   // across different meetings.
-  const safeEventId = eventId.replace(/[^a-zA-Z0-9]/g, '').slice(0, 30);
-  const safeTitle = title.replace(/[^a-zA-Z0-9]/g, '_').slice(0, 40);
-  const dateStr = startTime
-    ? new Date(startTime).toISOString().slice(0, 10)
-    : new Date().toISOString().slice(0, 10);
-  // Use eventId as primary key (unique per event), with title+date as fallback
-  const draftKey = safeEventId ? `${safeEventId}_${dateStr}` : `${safeTitle}_${dateStr}`;
+  const draftKey = useMemo(() => {
+    const safeEventId = eventId.replace(/[^a-zA-Z0-9]/g, '').slice(0, 30);
+    const safeTitle = title.replace(/[^a-zA-Z0-9]/g, '_').slice(0, 40);
+    const dateStr = startTime
+      ? new Date(startTime).toISOString().slice(0, 10)
+      : new Date().toISOString().slice(0, 10);
+    // Use eventId as primary key (unique per event), with title+date as fallback
+    return safeEventId ? `${safeEventId}_${dateStr}` : `${safeTitle}_${dateStr}`;
+  }, [eventId, title, startTime]);
 
   // The consistent base name used for cloud files (shared across attendees)
-  const meetingBaseName = generateFileBaseName(title, startTime);
+  const meetingBaseName = useMemo(
+    () => generateFileBaseName(title, startTime),
+    [title, startTime],
+  );
 
   // Load content: Cloud → Local Draft → Fresh Template (in priority order)
   useEffect(() => {
@@ -144,7 +160,7 @@ export function App() {
       }
       setInitialized(true);
     })();
-  }, [eventId, provider, title, startTime, endTime, initialized]);
+  }, [eventId, provider, title, startTime, endTime, initialized, draftKey, meetingBaseName]);
 
   // Auto-save draft every 30 seconds
   useEffect(() => {
@@ -157,7 +173,7 @@ export function App() {
     return () => {
       if (autoSaveTimerRef.current) clearInterval(autoSaveTimerRef.current);
     };
-  }, [initialized, eventId, contentHtml]);
+  }, [initialized, eventId, contentHtml, draftKey]);
 
   const handleEditorUpdate = useCallback((html: string) => {
     setContentHtml(html);
@@ -240,7 +256,22 @@ export function App() {
         setIsSaving(false);
       }
     },
-    [contentHtml, eventId, title, saveFormat, startTime, draftKey],
+    // `saveFormat` was previously listed but is never read inside this callback
+    // (it is only used as a prop on SaveButton), so it is intentionally absent.
+    [
+      contentHtml,
+      eventId,
+      title,
+      startTime,
+      endTime,
+      organizer,
+      attendees,
+      meetingLink,
+      attachments,
+      provider,
+      meetingBaseName,
+      draftKey,
+    ],
   );
 
   if (!initialized) {

@@ -36,8 +36,8 @@ describe('buildNoteTemplate', () => {
     expect(html).toContain('<ul><li></li></ul>');
   });
 
-  it('includes an empty paragraph for Notes', () => {
+  it('includes an empty bullet list under Notes', () => {
     const html = buildNoteTemplate(makeEvent());
-    expect(html).toContain('<p></p>');
+    expect(html).toContain('<h2>Notes</h2><ul><li></li></ul>');
   });
 });

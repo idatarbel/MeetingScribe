@@ -119,7 +119,7 @@ export function DocumentTemplates() {
         ) : (
           <div className="text-center py-4">
             <p className="text-sm text-on-surface-muted mb-3">
-              No custom template uploaded. Using MeetingScribe's built-in format.
+              No custom template uploaded. Using MeetingScribe&apos;s built-in format.
             </p>
             <button
               type="button"

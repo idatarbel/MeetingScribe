@@ -104,7 +104,10 @@ async function listOneDriveFolders(
   // Mode 3: Shared drive subfolder (format: "driveId:itemId")
   if (parentId.includes(':')) {
     const [driveId, itemId] = parentId.split(':');
-    return listOneDriveDriveChildren(accessToken, driveId!, itemId!);
+    // Both halves must be non-empty; a malformed value falls through to Mode 4.
+    if (driveId && itemId) {
+      return listOneDriveDriveChildren(accessToken, driveId, itemId);
+    }
   }
 
   // Mode 4: Own drive subfolder

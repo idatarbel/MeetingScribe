@@ -66,3 +66,20 @@
 - `PERMISSIONS.md` justifies every manifest permission
 - `privacy-policy.html` is a standalone HTML page ready to be hosted
 - `store-assets/README.md` lists required Chrome Web Store images and listing text
+
+### #4. Repo Migration Out of Dropbox (C:\GitHub\MeetingScribe)
+- The move itself did NOT break git — `.git/config` stores only the remote URL, no absolute worktree paths. Repo works from any directory.
+- Node's `node_modules/.bin` shims are relative (`$basedir/../vite/bin/vite.js`), so they survive a folder move. The reinstall was still worth doing for the native deps (`sharp`, `esbuild`, `rollup`) and to purge `node_modules/.vite`.
+- **The one genuine landmine:** Vite writes `vitest.config.ts.timestamp-*.mjs` scratch files that hard-code `file:///` absolute imports. Three were left over from the Dropbox path. They're gitignored (`vitest.config.ts.timestamp-*`) so they never travel with the repo, but they persist through a folder move and will fail resolution. Deleted; Vite regenerates them on demand.
+- `vite.config.ts` is path-portable by construction — it computes `__dirname` from `fileURLToPath(import.meta.url)` rather than hard-coding. Keep it that way.
+- `dist/` sourcemaps embedded the old Dropbox path. Fixed simply by rebuilding — verified 0 remaining references.
+- No Python anywhere in this project, so no venv `pyvenv.cfg` rewrite and no `__pycache__` purge was applicable.
+- Verified push credentials with `git push --dry-run origin main` — proves write auth without side effects. Preferred over an actual push when you only want to test connectivity.
+
+### #5. Stale Test + Lint Cleanup
+- The `note-template` test was rewritten, not deleted. Test #2 already covered "`<ul><li></li></ul>` appears somewhere", so a bare deletion would have left the Notes-specific behavior from `330d4f7` untested. The new assertion is `<h2>Notes</h2><ul><li></li></ul>` — it pins the bullet list to the Notes heading specifically.
+- **The hooks warnings were not cosmetic.** `attendees` and `attachments` were `JSON.parse`d inline in the component body, so they got a brand-new array identity on every single render. Adding them to `handleSave`'s dep array without memoizing first would have given `handleSave` a new identity every render, defeating its `useCallback` entirely and re-rendering `SaveButton` constantly. `useMemo` had to come first — this is why "just add the missing deps" is the wrong reflex for this rule.
+- Same reasoning for `draftKey` and `meetingBaseName`: both are pure derivations of `eventId`/`title`/`startTime`, now memoized on exactly those inputs.
+- Dropped `saveFormat` from `handleSave`'s deps — it is never read inside the callback (only passed as a prop to `SaveButton` in JSX). Confirmed by grep before removing; leaving it in caused a needless callback identity change every time the format toggled.
+- The `driveId!`/`itemId!` non-null assertions in `folder-listing.ts` were masking a genuine edge case: `parentId.split(':')` on a malformed value like `"abc:"` yields an empty `itemId`, and the assertion would have shoved `undefined`/`""` straight into a Graph API URL. The new guard falls through to Mode 4 instead.
+- Result: `npm run lint` is now clean of BOTH errors and warnings, so future regressions are visible instead of buried in existing noise.
