@@ -1,27 +1,29 @@
 # Session Status
-Updated: 2026-07-29 01:37
+Updated: 2026-07-29 02:35
 
 ## Current position
-- Last completed: #4 (repo migration repair after move from Dropbox to `C:\GitHub\MeetingScribe`)
+- Last completed: #5 (stale test fixed + all lint errors and warnings cleared)
 - In progress: none
-- Next up: nothing new queued
-- Waiting on user: #2, #3, #4 (all in [Pending QA])
+- Next up: #6 (decide on `npm audit fix`) — needs Dan's yes/no
+- Waiting on user: #2, #3, #4, #5 (in [Pending QA]); #6 (in [Pending Answers])
 
 ## State of the world
-- Repo IS git-managed. Remote `origin` = https://github.com/idatarbel/MeetingScribe.git, branch `main`.
-- Project is pure Node/TypeScript (Chrome MV3 extension). No Python, no virtualenv, no `__pycache__`.
-- Node v22.22.3 / npm 10.9.8.
-- `node_modules` freshly reinstalled via `npm ci` — 554 packages, clean.
-- Deleted 3 stale `vitest.config.ts.timestamp-*.mjs` files that hard-coded the old Dropbox absolute path (the only real migration breakage found).
-- `git fetch` OK. `git push --dry-run origin main` OK — write auth to GitHub confirmed working.
-- `npm run typecheck` — PASS (0 errors).
-- `npm run build` — PASS (26s). New `dist/` verified to contain 0 references to the old Dropbox path.
-- `npm test` — 55/56 passing. 1 pre-existing failure.
-- `npm run lint` — 1 pre-existing error + 5 warnings.
-- 2 local commits unpushed to origin: `838e17a`, `e0c24bb`.
+- Repo is git-managed at `C:\GitHub\MeetingScribe`. Remote `origin` = https://github.com/idatarbel/MeetingScribe.git, branch `main`.
+- **Local and origin are IN SYNC (0/0).** Pushed `838e17a` + `e0c24bb` (previously stranded local commits), then `d51496a` (the lint/test fixes).
+- Project is pure Node/TypeScript (Chrome MV3 extension). No Python, no virtualenv.
+- Node v22.22.3 / npm 10.9.8. `node_modules` reinstalled clean via `npm ci` (554 packages).
+- Migration cleanup done: deleted the 3 stale `vitest.config.ts.timestamp-*.mjs` files that hard-coded the old Dropbox absolute path; `dist/` rebuilt with 0 old-path references.
+- `.playwright-mcp/` added to `.gitignore` (MCP scratch snapshots, not project files).
+
+## Verification status — ALL GREEN
+- `npm run lint` — **0 problems** (was 1 error + 5 warnings)
+- `npm run typecheck` — PASS
+- `npm test` — **56/56 passing** (was 55/56)
+- `npm run build` — PASS
+- `git fetch` / `git push` — both confirmed working
 
 ## Blockers / risks
-- **Pre-existing test failure (NOT caused by the move):** `src/utils/note-template.test.ts:41` asserts the template contains `<p></p>`, but commit `330d4f7` ("fix: add bullet point under Notes in default template") changed the output to `<ul><li></li></ul>`. The test was never updated. One-line fix, awaiting go-ahead.
-- **Pre-existing lint error (NOT caused by the move):** `react/no-unescaped-entities` at `src/options/components/DocumentTemplates.tsx:122:63`. Plus 5 `react-hooks/exhaustive-deps` / non-null-assertion warnings.
-- 2 unpushed commits — not pushed because push was not explicitly requested.
-- npm audit reports 18 vulnerabilities (1 low, 4 moderate, 11 high, 2 critical) in the dependency tree. Pre-existing; not addressed.
+- **#6 needs a decision:** 18 npm audit vulnerabilities. Only 4 reach production (`marked`, `markdown-it`, `linkify-it` — all DoS in the markdown chain); the other 14 are dev-only and never ship to users. `npm audit fix` is non-breaking and resolves `marked` within the existing `^18.0.0` range. Recommended, but not run without Dan's go-ahead.
+- Standing preference recorded: **never commit without pushing.** Saved to memory at
+  `C:\Users\dansp\.claude\projects\C--GitHub-MeetingScribe\memory\always-push-after-commit.md`.
+- Chunk-size build warning (`docx-template` 622 kB, `notes` 418 kB) — cosmetic, pre-existing, not addressed.
