@@ -84,7 +84,7 @@
 - **Scopes (configured on Data Access page):** `openid`, `email`, `profile`, `https://www.googleapis.com/auth/calendar.readonly` (sensitive), `https://www.googleapis.com/auth/drive.file` (non-sensitive)
 - **Publishing status:** Testing (limited to manually-added test users; up to 100)
 - **Test users (Google-only; Microsoft/Dropbox users don't need to be here):** `danspiegel@gmail.com`. Sarah Khan (`@blacknile.ai`) cannot be added here — `@blacknile.ai` is an M365 tenant, not Google — she authenticates via Microsoft Graph, not Google OAuth.
-- **Client secret:** stored in `.env` locally (gitignored), NOT in the repo or PROJECT_DECISIONS.md.
+- **Client secret:** the extension does not use one. Every file in a Chrome Web Store package is public, so a secret built into the extension is published. Google sign-in uses the token flow (`response_type=token`) through `chrome.identity.launchWebAuthFlow`, which needs only the client ID, and replaces an expired token with a silent sign-in (`prompt=none`). The build fails when any output file contains a secret (`scripts/secretGuard.ts`). Decided 12/03/2026 under WCC-90, after Google reported the secret built into version 1.0.1 as exposed.
 - **`.env.example`** written with VITE_GOOGLE_CLIENT_ID pre-populated and scope list; `.env` file creation deferred to Phase 1 scaffolding.
 - **`.gitignore`** created to exclude `.env` + standard Node/build/editor artifacts.
 
